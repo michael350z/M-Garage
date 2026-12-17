@@ -114,11 +114,17 @@
           <!-- Gradient overlay -->
           <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-bg via-bg/30 to-transparent"></div>
 
-          <!-- Quick Camera Upload Button -->
-          <button onclick="triggerQuickPhotoUpload(currentCarId)" class="absolute top-3 right-3 px-3 py-1.5 rounded-xl bg-black/65 hover:bg-black/85 backdrop-blur-md text-white text-xs font-medium flex items-center gap-1.5 border border-white/15 transition shadow-lg">
-            <i data-lucide="camera" class="w-3.5 h-3.5 text-violet-300"></i>
-            <span>Photo</span>
-          </button>
+          <!-- Quick Photo Controls -->
+          <div class="absolute top-3 right-3 flex items-center gap-1.5">
+            <button id="heroAdjustBtn" onclick="openCarModal('edit', true)" class="hidden px-2.5 py-1.5 rounded-xl bg-black/65 hover:bg-black/85 backdrop-blur-md text-white text-xs font-medium flex items-center gap-1.5 border border-white/15 transition shadow-lg">
+              <i data-lucide="move" class="w-3.5 h-3.5 text-violet-300"></i>
+              <span>Adjust</span>
+            </button>
+            <button onclick="triggerQuickPhotoUpload(currentCarId)" class="px-3 py-1.5 rounded-xl bg-black/65 hover:bg-black/85 backdrop-blur-md text-white text-xs font-medium flex items-center gap-1.5 border border-white/15 transition shadow-lg">
+              <i data-lucide="camera" class="w-3.5 h-3.5 text-violet-300"></i>
+              <span>Photo</span>
+            </button>
+          </div>
 
           <!-- Car Info Overlay -->
           <div class="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-3">
@@ -318,11 +324,39 @@
              ondragleave="handleDragLeave(event)"
              ondrop="handleDrop(event)"
              class="relative rounded-2xl border-2 border-dashed border-borderc bg-bg/70 p-3 text-center transition">
-          <div id="modalPhotoPreviewWrap" class="hidden relative mb-2">
-            <img id="modalPhotoPreview" src="" alt="Preview" class="w-full h-40 object-cover rounded-xl" />
-            <button type="button" onclick="clearModalPhoto()" class="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1 shadow">
-              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Remove
-            </button>
+          <div id="modalPhotoPreviewWrap" class="hidden space-y-2.5 mb-2">
+            <div class="relative w-full h-44 rounded-xl overflow-hidden bg-slate-900 border border-borderc">
+              <img id="modalPhotoPreview" src="" alt="Preview" class="w-full h-full object-cover transition-transform duration-75" />
+              <button type="button" onclick="clearModalPhoto()" class="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1 shadow">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Remove
+              </button>
+            </div>
+            <!-- Photo Position & Zoom Controls -->
+            <div class="bg-card2/80 border border-borderc rounded-xl p-2.5 space-y-2 text-left">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-semibold text-violet-300 flex items-center gap-1">
+                  <i data-lucide="move" class="w-3 h-3"></i> Adjust Framing
+                </span>
+                <button type="button" onclick="resetPhotoFraming()" class="text-[11px] text-slate-400 hover:text-white underline">Reset</button>
+              </div>
+              <div class="grid grid-cols-1 gap-1.5">
+                <label class="flex items-center gap-2 text-[11px] text-slate-300">
+                  <span class="w-16 shrink-0">Up / Down</span>
+                  <input id="photoPosY" type="range" min="0" max="100" value="50" oninput="updatePhotoFramingPreview()" class="flex-1 accent-violet-500" />
+                  <span id="photoPosYVal" class="w-8 text-right text-slate-400">50%</span>
+                </label>
+                <label class="flex items-center gap-2 text-[11px] text-slate-300">
+                  <span class="w-16 shrink-0">Left / Right</span>
+                  <input id="photoPosX" type="range" min="0" max="100" value="50" oninput="updatePhotoFramingPreview()" class="flex-1 accent-violet-500" />
+                  <span id="photoPosXVal" class="w-8 text-right text-slate-400">50%</span>
+                </label>
+                <label class="flex items-center gap-2 text-[11px] text-slate-300">
+                  <span class="w-16 shrink-0">Zoom</span>
+                  <input id="photoZoom" type="range" min="100" max="200" value="100" oninput="updatePhotoFramingPreview()" class="flex-1 accent-violet-500" />
+                  <span id="photoZoomVal" class="w-8 text-right text-slate-400">100%</span>
+                </label>
+              </div>
+            </div>
           </div>
           <div id="modalPhotoEmpty" class="py-4">
             <i data-lucide="image-plus" class="w-7 h-7 text-violet-400 mx-auto mb-1.5"></i>
@@ -851,13 +885,21 @@ function renderDashboard() {
   // Hero photo
   const img = document.getElementById('heroPhotoImg');
   const ph = document.getElementById('heroPhotoPlaceholder');
+  const adjBtn = document.getElementById('heroAdjustBtn');
   if (car.photo) {
     img.src = car.photo;
+    const px = car.photoPosX ?? 50;
+    const py = car.photoPosY ?? 50;
+    const pz = car.photoZoom ?? 100;
+    img.style.objectPosition = `${px}% ${py}%`;
+    img.style.transform = `scale(${pz / 100})`;
     img.classList.remove('hidden');
     ph.classList.add('hidden');
+    if (adjBtn) adjBtn.classList.remove('hidden');
   } else {
     img.classList.add('hidden');
     ph.classList.remove('hidden');
+    if (adjBtn) adjBtn.classList.add('hidden');
   }
 
   document.getElementById('heroYearBadge').textContent = car.year;
@@ -1104,10 +1146,10 @@ function openLightbox() {
   document.getElementById('lightboxModal').classList.remove('hidden');
 }
 
-function openCarModal(mode) {
+function openCarModal(mode, focusPhoto = false) {
   carModalMode = mode;
-  const car = mode === 'edit' ? getCurrentCar() : { year: 2022, make: '', model: '', trim: '', odometer: 0, fuelType: 'Regular (87)', notes: '', photo: '' };
-  document.getElementById('carModalTitle').textContent = mode === 'edit' ? 'Edit Vehicle' : 'Add New Vehicle';
+  const car = mode === 'edit' ? getCurrentCar() : { year: 2022, make: '', model: '', trim: '', odometer: 0, fuelType: 'Regular (87)', notes: '', photo: '', photoPosX: 50, photoPosY: 50, photoZoom: 100 };
+  document.getElementById('carModalTitle').textContent = mode === 'edit' ? (focusPhoto ? 'Adjust Vehicle Photo' : 'Edit Vehicle') : 'Add New Vehicle';
   document.getElementById('carYear').value = car.year;
   document.getElementById('carMake').value = car.make;
   document.getElementById('carModel').value = car.model;
@@ -1116,10 +1158,35 @@ function openCarModal(mode) {
   document.getElementById('carFuelType').value = car.fuelType || 'Regular (87)';
   document.getElementById('carNotes').value = car.notes || '';
   document.getElementById('modalPhotoUrl').value = '';
+  document.getElementById('photoPosX').value = car.photoPosX ?? 50;
+  document.getElementById('photoPosY').value = car.photoPosY ?? 50;
+  document.getElementById('photoZoom').value = car.photoZoom ?? 100;
   document.getElementById('deleteCarBtn').classList.toggle('hidden', mode === 'add' || state.cars.length <= 1);
   setModalPhotoPreview(car.photo || '');
+  updatePhotoFramingPreview();
   document.getElementById('carModal').classList.remove('hidden');
   lucide.createIcons();
+}
+
+function updatePhotoFramingPreview() {
+  const px = document.getElementById('photoPosX').value;
+  const py = document.getElementById('photoPosY').value;
+  const pz = document.getElementById('photoZoom').value;
+  document.getElementById('photoPosXVal').textContent = px + '%';
+  document.getElementById('photoPosYVal').textContent = py + '%';
+  document.getElementById('photoZoomVal').textContent = pz + '%';
+  const img = document.getElementById('modalPhotoPreview');
+  if (img) {
+    img.style.objectPosition = `${px}% ${py}%`;
+    img.style.transform = `scale(${pz / 100})`;
+  }
+}
+
+function resetPhotoFraming() {
+  document.getElementById('photoPosX').value = 50;
+  document.getElementById('photoPosY').value = 50;
+  document.getElementById('photoZoom').value = 100;
+  updatePhotoFramingPreview();
 }
 
 function setModalPhotoPreview(src) {
@@ -1183,7 +1250,10 @@ function saveCarForm(e) {
     odometer: Number(document.getElementById('carOdo').value),
     fuelType: document.getElementById('carFuelType').value,
     notes: document.getElementById('carNotes').value.trim(),
-    photo: pendingModalPhoto
+    photo: pendingModalPhoto,
+    photoPosX: Number(document.getElementById('photoPosX').value) || 50,
+    photoPosY: Number(document.getElementById('photoPosY').value) || 50,
+    photoZoom: Number(document.getElementById('photoZoom').value) || 100
   };
   if (carModalMode === 'edit') {
     const car = getCurrentCar();
