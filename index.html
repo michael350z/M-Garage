@@ -1,0 +1,1537 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>M Garage — Vehicle &amp; Fuel Tracker</title>
+
+  <!-- iOS / PWA Web App Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="M Garage" />
+  <meta name="theme-color" content="#0b0d14" />
+  <link id="apple-touch-icon" rel="apple-touch-icon" href="" />
+
+  <!-- Tailwind CSS & Chart.js & Lucide Icons -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            bg: '#0b0d14',
+            card: '#141824',
+            card2: '#1b2132',
+            accent: '#8b5cf6',
+            accent2: '#ec4899',
+            borderc: '#252d42'
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    html, body {
+      background-color: #0b0d14;
+      color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+    .safe-top {
+      padding-top: max(env(safe-area-inset-top), 12px);
+    }
+    .safe-bottom {
+      padding-bottom: max(env(safe-area-inset-bottom), 14px);
+    }
+    .glass {
+      background: rgba(20, 24, 36, 0.85);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .dropzone-active {
+      border-color: #8b5cf6 !important;
+      background: rgba(139, 92, 246, 0.14) !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-24 selection:bg-violet-600/40">
+
+  <!-- TOP HEADER & GARAGE SWITCHER -->
+  <header class="sticky top-0 z-30 glass border-b border-borderc/80 safe-top">
+    <div class="max-w-3xl mx-auto px-4 pt-2 pb-3">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 flex items-center justify-center shadow-lg shadow-violet-600/25 font-black text-white text-lg tracking-tight">
+            M
+          </div>
+          <div>
+            <h1 class="text-base font-bold leading-tight tracking-tight text-white">M Garage</h1>
+            <p class="text-[11px] text-slate-400">Fuel • Maintenance • AI Health</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button onclick="openCarModal('edit')" class="p-2 rounded-xl bg-card2 hover:bg-slate-700/70 text-slate-300 border border-borderc transition" title="Edit Current Car">
+            <i data-lucide="settings-2" class="w-4 h-4"></i>
+          </button>
+          <button onclick="openBackupModal()" class="p-2 rounded-xl bg-card2 hover:bg-slate-700/70 text-slate-300 border border-borderc transition" title="Export / Import Backup">
+            <i data-lucide="download" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Car Switcher Pills -->
+      <div id="carSwitcher" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"></div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main class="max-w-3xl mx-auto px-4 pt-4 space-y-5">
+
+    <!-- TAB 1: DASHBOARD -->
+    <section id="tab-dashboard" class="space-y-4">
+      <!-- Hero Car Card -->
+      <div class="relative rounded-2xl overflow-hidden bg-card border border-borderc shadow-xl">
+        <div id="heroPhotoWrap" class="relative h-48 sm:h-56 w-full bg-gradient-to-br from-slate-900 via-violet-950/50 to-slate-900 flex items-center justify-center overflow-hidden group">
+          <img id="heroPhotoImg" src="" alt="Car photo" class="hidden w-full h-full object-cover cursor-pointer transition duration-300 group-hover:scale-[1.02]" onclick="openLightbox()" />
+          <div id="heroPhotoPlaceholder" class="flex flex-col items-center justify-center text-slate-400 px-4 text-center">
+            <div class="w-16 h-16 rounded-2xl bg-card2/90 border border-borderc flex items-center justify-center mb-2">
+              <i data-lucide="car-front" class="w-8 h-8 text-violet-400"></i>
+            </div>
+            <p class="text-xs text-slate-400">Tap the camera icon to add your car's photo</p>
+          </div>
+
+          <!-- Gradient overlay -->
+          <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-bg via-bg/30 to-transparent"></div>
+
+          <!-- Quick Camera Upload Button -->
+          <button onclick="triggerQuickPhotoUpload(currentCarId)" class="absolute top-3 right-3 px-3 py-1.5 rounded-xl bg-black/65 hover:bg-black/85 backdrop-blur-md text-white text-xs font-medium flex items-center gap-1.5 border border-white/15 transition shadow-lg">
+            <i data-lucide="camera" class="w-3.5 h-3.5 text-violet-300"></i>
+            <span>Photo</span>
+          </button>
+
+          <!-- Car Info Overlay -->
+          <div class="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span id="heroYearBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-violet-600/80 text-white"></span>
+                <span id="heroTrimText" class="text-xs text-slate-300 truncate"></span>
+              </div>
+              <h2 id="heroCarName" class="text-xl sm:text-2xl font-extrabold text-white truncate mt-0.5"></h2>
+              <p id="heroOdometer" class="text-xs text-slate-300 mt-0.5 flex items-center gap-1.5"></p>
+            </div>
+            <!-- Health Ring -->
+            <div class="shrink-0 flex flex-col items-center bg-black/60 backdrop-blur-md px-3 py-2 rounded-xl border border-white/10">
+              <span class="text-[10px] uppercase tracking-wider text-slate-400">Health</span>
+              <span id="heroHealthScore" class="text-xl font-black leading-none mt-0.5">92%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI Grid -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="bg-card border border-borderc rounded-2xl p-3.5">
+          <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+            <span>Avg MPG</span>
+            <i data-lucide="gauge" class="w-3.5 h-3.5 text-emerald-400"></i>
+          </div>
+          <div id="kpiAvgMpg" class="text-xl font-bold text-white">--</div>
+          <div id="kpiLastMpg" class="text-[11px] text-slate-400 mt-0.5">Last: --</div>
+        </div>
+
+        <div class="bg-card border border-borderc rounded-2xl p-3.5">
+          <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+            <span>Cost / Mile</span>
+            <i data-lucide="dollar-sign" class="w-3.5 h-3.5 text-amber-400"></i>
+          </div>
+          <div id="kpiCostPerMi" class="text-xl font-bold text-white">--</div>
+          <div id="kpiAvgPrice" class="text-[11px] text-slate-400 mt-0.5">Avg/gal: --</div>
+        </div>
+
+        <div class="bg-card border border-borderc rounded-2xl p-3.5">
+          <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+            <span>Fuel Spent</span>
+            <i data-lucide="fuel" class="w-3.5 h-3.5 text-violet-400"></i>
+          </div>
+          <div id="kpiTotalSpent" class="text-xl font-bold text-white">$0</div>
+          <div id="kpiFillCount" class="text-[11px] text-slate-400 mt-0.5">0 fill-ups</div>
+        </div>
+
+        <div class="bg-card border border-borderc rounded-2xl p-3.5">
+          <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+            <span>Service Alerts</span>
+            <i data-lucide="wrench" class="w-3.5 h-3.5 text-rose-400"></i>
+          </div>
+          <div id="kpiAlerts" class="text-xl font-bold text-white">0</div>
+          <div id="kpiAlertsSub" class="text-[11px] text-slate-400 mt-0.5">All good</div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="bg-card border border-borderc rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-white">Fuel Efficiency &amp; Gas Price</h3>
+            <p class="text-[11px] text-slate-400">MPG trend vs. $/gal over recent fill-ups</p>
+          </div>
+          <button onclick="switchTab('fuel'); openFuelModal();" class="text-xs font-semibold px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white transition flex items-center gap-1">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Fill-Up
+          </button>
+        </div>
+        <div class="h-56 w-full">
+          <canvas id="fuelChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Upcoming Maintenance Preview -->
+      <div class="bg-card border border-borderc rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-white">Maintenance Snapshot</h3>
+          <button onclick="switchTab('maintenance')" class="text-xs text-violet-400 hover:text-violet-300 font-medium">View all →</button>
+        </div>
+        <div id="dashMaintList" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: FUEL LOG -->
+    <section id="tab-fuel" class="hidden space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-lg font-bold text-white">Fuel Log</h2>
+          <p id="fuelTabSub" class="text-xs text-slate-400">Track fill-ups, MPG, and stations</p>
+        </div>
+        <button onclick="openFuelModal()" class="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg shadow-violet-600/25 transition">
+          <i data-lucide="plus" class="w-4 h-4"></i> Add Fill-Up
+        </button>
+      </div>
+
+      <div id="fuelList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- TAB 3: MAINTENANCE -->
+    <section id="tab-maintenance" class="hidden space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-lg font-bold text-white">Maintenance Tracker</h2>
+          <p class="text-xs text-slate-400">Schedules, intervals, and service history</p>
+        </div>
+        <button onclick="openMaintModal()" class="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg shadow-violet-600/25 transition">
+          <i data-lucide="plus" class="w-4 h-4"></i> Add Service
+        </button>
+      </div>
+
+      <div id="maintList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- TAB 4: AI HEALTH PREDICTOR -->
+    <section id="tab-ai" class="hidden space-y-4">
+      <div class="bg-gradient-to-br from-violet-950/70 via-card to-card border border-violet-500/30 rounded-2xl p-4 space-y-3">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 text-[11px] font-semibold mb-1.5">
+              <i data-lucide="sparkles" class="w-3 h-3"></i> Predictive Diagnostics
+            </div>
+            <h2 class="text-lg font-bold text-white">AI Health &amp; Forecast</h2>
+            <p class="text-xs text-slate-300 mt-0.5">Analyzes your odometer, MPG trends, maintenance intervals, and any symptoms you notice.</p>
+          </div>
+          <button onclick="toggleApiKeyBox()" class="p-2 rounded-xl bg-card2 hover:bg-slate-700/70 text-slate-300 border border-borderc transition" title="Optional Gemini API Key">
+            <i data-lucide="key-round" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Optional Gemini API Key Drawer -->
+        <div id="apiKeyBox" class="hidden bg-bg/80 border border-borderc rounded-xl p-3 space-y-2">
+          <label class="block text-xs font-medium text-slate-300">Optional: Free Google AI Studio (Gemini) API Key</label>
+          <p class="text-[11px] text-slate-400">Works 100% offline with built-in diagnostics without a key. Add a free key if you want live Gemini AI analysis.</p>
+          <div class="flex gap-2">
+            <input id="geminiKeyInput" type="password" placeholder="AIza..." class="flex-1 bg-card border border-borderc rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-violet-500" />
+            <button onclick="saveApiKey()" class="px-3 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold">Save</button>
+          </div>
+        </div>
+
+        <!-- Symptom Input -->
+        <div class="space-y-2">
+          <label class="block text-xs font-medium text-slate-300">Notice any noise, leak, vibration, or warning light? (Optional)</label>
+          <textarea id="aiSymptomInput" rows="2" placeholder="e.g. Slight squeak when braking, MPG dropped recently, rough idle at cold start..." class="w-full bg-bg/90 border border-borderc rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-violet-500"></textarea>
+          <button id="runAiBtn" onclick="runHealthAnalysis()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg shadow-violet-600/25 transition">
+            <i data-lucide="activity" class="w-4 h-4"></i>
+            <span>Analyze Car Health &amp; Predict Issues</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- AI Result Container -->
+      <div id="aiResultContainer" class="space-y-3"></div>
+    </section>
+
+  </main>
+
+  <!-- BOTTOM NAVIGATION BAR -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 glass border-t border-borderc/90 safe-bottom">
+    <div class="max-w-3xl mx-auto grid grid-cols-4 px-2 pt-2">
+      <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn flex flex-col items-center gap-1 py-1 text-violet-400">
+        <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+        <span class="text-[10px] font-semibold">Garage</span>
+      </button>
+      <button onclick="switchTab('fuel')" data-tab="fuel" class="nav-btn flex flex-col items-center gap-1 py-1 text-slate-400">
+        <i data-lucide="fuel" class="w-5 h-5"></i>
+        <span class="text-[10px] font-semibold">Fuel Log</span>
+      </button>
+      <button onclick="switchTab('maintenance')" data-tab="maintenance" class="nav-btn flex flex-col items-center gap-1 py-1 text-slate-400">
+        <i data-lucide="wrench" class="w-5 h-5"></i>
+        <span class="text-[10px] font-semibold">Service</span>
+      </button>
+      <button onclick="switchTab('ai')" data-tab="ai" class="nav-btn flex flex-col items-center gap-1 py-1 text-slate-400">
+        <i data-lucide="sparkles" class="w-5 h-5"></i>
+        <span class="text-[10px] font-semibold">AI Health</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- HIDDEN QUICK PHOTO FILE INPUT -->
+  <input id="quickPhotoInput" type="file" accept="image/*" class="hidden" onchange="handleQuickPhotoSelected(event)" />
+
+  <!-- MODAL: ADD / EDIT CAR -->
+  <div id="carModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-card border border-borderc w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl max-h-[90vh] overflow-y-auto p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="carModalTitle" class="text-base font-bold text-white">Edit Vehicle</h3>
+        <button onclick="closeModal('carModal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-card2"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <!-- Photo Upload Dropzone -->
+      <div class="space-y-2">
+        <label class="block text-xs font-medium text-slate-300">Vehicle Photo</label>
+        <div id="modalPhotoDropzone"
+             ondragover="handleDragOver(event)"
+             ondragleave="handleDragLeave(event)"
+             ondrop="handleDrop(event)"
+             class="relative rounded-2xl border-2 border-dashed border-borderc bg-bg/70 p-3 text-center transition">
+          <div id="modalPhotoPreviewWrap" class="hidden relative mb-2">
+            <img id="modalPhotoPreview" src="" alt="Preview" class="w-full h-40 object-cover rounded-xl" />
+            <button type="button" onclick="clearModalPhoto()" class="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1 shadow">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Remove
+            </button>
+          </div>
+          <div id="modalPhotoEmpty" class="py-4">
+            <i data-lucide="image-plus" class="w-7 h-7 text-violet-400 mx-auto mb-1.5"></i>
+            <p class="text-xs text-slate-300 font-medium">Tap to choose a photo or drag &amp; drop</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">Auto-compressed to save phone storage</p>
+          </div>
+          <div class="flex items-center justify-center gap-2 mt-2">
+            <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold transition">
+              Choose Photo
+              <input id="modalPhotoFile" type="file" accept="image/*" class="hidden" onchange="handleModalPhotoFile(event)" />
+            </label>
+          </div>
+        </div>
+        <div class="flex gap-2">
+          <input id="modalPhotoUrl" type="url" placeholder="Or paste an image URL..." class="flex-1 bg-bg border border-borderc rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-violet-500" />
+          <button type="button" onclick="applyPhotoUrl()" class="px-3 py-2 rounded-xl bg-card2 hover:bg-slate-700 text-xs text-slate-200 font-semibold border border-borderc">Load</button>
+        </div>
+      </div>
+
+      <form id="carForm" onsubmit="saveCarForm(event)" class="space-y-3">
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Year</label>
+            <input id="carYear" type="number" required class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Make</label>
+            <input id="carMake" type="text" required class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Model</label>
+            <input id="carModel" type="text" required class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Trim / Nickname</label>
+            <input id="carTrim" type="text" placeholder="Touring Roadster" class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Odometer (mi)</label>
+            <input id="carOdo" type="number" required class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Fuel Grade</label>
+            <select id="carFuelType" class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white">
+              <option value="Premium (93)">Premium (93)</option>
+              <option value="Plus (89)">Plus (89)</option>
+              <option value="Regular (87)">Regular (87)</option>
+              <option value="Diesel">Diesel</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Engine / Notes</label>
+            <input id="carNotes" type="text" placeholder="VQ35HR, Auto, Bose" class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-2 gap-2">
+          <button type="button" id="deleteCarBtn" onclick="deleteCurrentCar()" class="px-3 py-2.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-rose-400 text-xs font-semibold border border-rose-500/30">
+            Delete Car
+          </button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold shadow-lg shadow-violet-600/25">
+            Save Vehicle
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD FUEL LOG -->
+  <div id="fuelModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-card border border-borderc w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl max-h-[90vh] overflow-y-auto p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">Add Fuel Fill-Up</h3>
+        <button onclick="closeModal('fuelModal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-card2"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="saveFuelForm(event)" class="space-y-3">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Date</label>
+            <input id="fuelDate" type="date" required class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Odometer (mi)</label>
+            <input id="fuelOdo" type="number" required class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Gallons</label>
+            <input id="fuelGallons" type="number" step="0.001" required oninput="autoCalcFuelTotal()" class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">$/Gal</label>
+            <input id="fuelPrice" type="number" step="0.001" required oninput="autoCalcFuelTotal()" class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Total ($)</label>
+            <input id="fuelTotal" type="number" step="0.01" required class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Station</label>
+            <input id="fuelStation" type="text" placeholder="Framingham - Mobil" class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Fuel Grade</label>
+            <input id="fuelGrade" type="text" value="Premium (93)" class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Note (Optional)</label>
+          <input id="fuelNote" type="text" placeholder="Highway trip, city driving..." class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold shadow-lg shadow-violet-600/25">
+          Save Fill-Up
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD MAINTENANCE -->
+  <div id="maintModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-card border border-borderc w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl max-h-[90vh] overflow-y-auto p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">Add Maintenance Item</h3>
+        <button onclick="closeModal('maintModal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-card2"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="saveMaintForm(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Service Name</label>
+          <input id="maintTitle" type="text" required placeholder="e.g. Engine Oil & Filter Change" class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Last Done (Date)</label>
+            <input id="maintDate" type="date" required class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Last Done (Miles)</label>
+            <input id="maintLastMi" type="number" required class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Interval (Miles)</label>
+            <input id="maintIntervalMi" type="number" required value="5000" class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Cost ($)</label>
+            <input id="maintCost" type="number" step="0.01" placeholder="65" class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Notes</label>
+          <input id="maintNotes" type="text" placeholder="5W-30 Full Synthetic, OEM filter" class="w-full bg-bg border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold shadow-lg shadow-violet-600/25">
+          Save Service Item
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: BACKUP (EXPORT / IMPORT) -->
+  <div id="backupModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-card border border-borderc w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">Backup &amp; Restore</h3>
+        <button onclick="closeModal('backupModal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-card2"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <p class="text-xs text-slate-400">All cars, compressed photos, fuel logs, and maintenance records are saved automatically on this device. Export a JSON backup anytime.</p>
+      <div class="space-y-2.5">
+        <button onclick="exportBackup()" class="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold flex items-center justify-center gap-2">
+          <i data-lucide="download" class="w-4 h-4"></i> Export JSON Backup
+        </button>
+        <label class="w-full py-2.5 rounded-xl bg-card2 hover:bg-slate-700 text-slate-200 text-sm font-semibold border border-borderc flex items-center justify-center gap-2 cursor-pointer">
+          <i data-lucide="upload" class="w-4 h-4"></i> Import JSON Backup
+          <input type="file" accept=".json,application/json" class="hidden" onchange="importBackup(event)" />
+        </label>
+        <button onclick="resetDemoData()" class="w-full py-2 rounded-xl text-rose-400 hover:bg-rose-500/10 text-xs font-medium">
+          Reset to Default M Garage Data
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIGHTBOX MODAL -->
+  <div id="lightboxModal" onclick="closeModal('lightboxModal')" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
+    <img id="lightboxImg" src="" alt="Full vehicle photo" class="max-w-full max-h-[85vh] rounded-2xl shadow-2xl object-contain" />
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-slate-900/95 border border-violet-500/40 text-white text-xs font-semibold shadow-2xl"></div>
+
+<script>
+// Generate crisp iOS Home Screen icon dynamically
+(function generateAppIcon() {
+  try {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const ctx = c.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 512, 512);
+    grad.addColorStop(0, '#7c3aed');
+    grad.addColorStop(1, '#db2777');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 280px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('M', 256, 250);
+    ctx.font = '700 44px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.fillText('GARAGE', 256, 415);
+    document.getElementById('apple-touch-icon').href = c.toDataURL('image/png');
+  } catch (e) {}
+})();
+
+const STORAGE_KEY = 'm_garage_v2_data';
+const API_KEY_STORAGE = 'm_garage_gemini_key';
+
+const DEFAULT_DATA = {
+  currentCarId: 'car-350z',
+  cars: [
+    {
+      id: 'car-350z',
+      year: 2007,
+      make: 'Nissan',
+      model: '350Z',
+      trim: 'Touring Roadster',
+      odometer: 93341,
+      fuelType: 'Premium (93)',
+      notes: 'VQ35HR • Auto • Burgundy Soft Top • Bose',
+      photo: '',
+      fuelLogs: [
+        { id: 'f1', date: '2026-05-17', total_cost: 31.58, odometer_mi: 91170, trip_mi: null, gallons: 7.019, price_per_gal: 4.499, fuel_type: 'Premium (93)', mpg: null, cost_per_mi: null, station: 'Framingham - Mobil', note: 'First full fill-up' },
+        { id: 'f2', date: '2026-05-23', total_cost: 34.64, odometer_mi: 91282, trip_mi: 112, gallons: 7.699, price_per_gal: 4.499, fuel_type: 'Premium (93)', mpg: 14.55, cost_per_mi: 0.309, station: 'Framingham - Mobil', note: '' },
+        { id: 'f3', date: '2026-05-30', total_cost: 38.22, odometer_mi: 91408, trip_mi: 126, gallons: 8.496, price_per_gal: 4.499, fuel_type: 'Premium (93)', mpg: 14.83, cost_per_mi: 0.303, station: 'Framingham - Mobil', note: '' },
+        { id: 'f4', date: '2026-06-03', total_cost: 22.61, odometer_mi: 91495, trip_mi: 87, gallons: 5.025, price_per_gal: 4.499, fuel_type: 'Premium (93)', mpg: 17.31, cost_per_mi: 0.26, station: 'Framingham - Mobil', note: '' },
+        { id: 'f5', date: '2026-06-07', total_cost: 40.91, odometer_mi: 91646, trip_mi: 151, gallons: 9.093, price_per_gal: 4.499, fuel_type: 'Premium (93)', mpg: 16.61, cost_per_mi: 0.271, station: 'Framingham - Mobil', note: '' },
+        { id: 'f6', date: '2026-06-10', total_cost: 35.61, odometer_mi: 91811, trip_mi: 165, gallons: 7.914, price_per_gal: 4.499, fuel_type: 'Premium (93)', mpg: 20.85, cost_per_mi: 0.216, station: 'Framingham - Mobil', note: '' },
+        { id: 'f7', date: '2026-06-11', total_cost: 35.07, odometer_mi: 91956, trip_mi: 145, gallons: 7.795, price_per_gal: 4.499, fuel_type: 'Premium (93)', mpg: 18.60, cost_per_mi: 0.242, station: 'Framingham - Mobil', note: '' },
+        { id: 'f8', date: '2026-06-15', total_cost: 39.27, odometer_mi: 92117, trip_mi: 161, gallons: 8.729, price_per_gal: 4.499, fuel_type: 'Premium (93)', mpg: 18.44, cost_per_mi: 0.244, station: 'Framingham - Mobil', note: '' },
+        { id: 'f9', date: '2026-06-17', total_cost: 41.90, odometer_mi: 92257, trip_mi: 140, gallons: 9.314, price_per_gal: 4.499, fuel_type: 'Premium (93)', mpg: 15.03, cost_per_mi: 0.299, station: 'Framingham - Mobil', note: '' },
+        { id: 'f10', date: '2026-06-25', total_cost: 34.89, odometer_mi: 92373, trip_mi: 116, gallons: 7.932, price_per_gal: 4.399, fuel_type: 'Premium (93)', mpg: 14.62, cost_per_mi: 0.308, station: 'Framingham - Mobil', note: '' },
+        { id: 'f11', date: '2026-07-07', total_cost: 23.02, odometer_mi: 92610, trip_mi: 237, gallons: 6.309, price_per_gal: 3.649, fuel_type: 'Premium (93)', mpg: 37.57, cost_per_mi: 0.117, station: 'Natick - Speedway', note: '' },
+        { id: 'f12', date: '2026-07-12', total_cost: 22.26, odometer_mi: 92681, trip_mi: 71, gallons: 4.86, price_per_gal: 4.579, fuel_type: 'Premium (93)', mpg: 14.61, cost_per_mi: 0.25, station: 'Natick - Hess', note: '' },
+        { id: 'f13', date: '2026-07-14', total_cost: 37.62, odometer_mi: 92831, trip_mi: 150, gallons: 8.179, price_per_gal: 4.599, fuel_type: 'Premium (93)', mpg: 18.34, cost_per_mi: 0.25, station: 'Framingham - Mobil', note: '' },
+        { id: 'f14', date: '2026-07-21', total_cost: 22.56, odometer_mi: 92905, trip_mi: 74, gallons: 4.927, price_per_gal: 4.579, fuel_type: 'Premium (93)', mpg: 15.02, cost_per_mi: 0.306, station: 'Speedway', note: '' },
+        { id: 'f15', date: '2026-07-28', total_cost: 22.86, odometer_mi: 92976, trip_mi: 71, gallons: 5.00, price_per_gal: 4.572, fuel_type: 'Premium (93)', mpg: 14.20, cost_per_mi: 0.322, station: 'Mobil', note: 'Estimated date/gal — edit if needed' },
+        { id: 'f16', date: '2026-08-07', total_cost: 30.00, odometer_mi: 93082, trip_mi: 106, gallons: 7.46, price_per_gal: 4.019, fuel_type: 'Premium (93)', mpg: 14.21, cost_per_mi: 0.338, station: 'Natick - Speedway', note: '' },
+        { id: 'f17', date: '2026-08-14', total_cost: 40.29, odometer_mi: 93210, trip_mi: 128, gallons: 8.65, price_per_gal: 4.659, fuel_type: 'Premium (93)', mpg: 14.80, cost_per_mi: 0.272, station: 'Framingham - Mobil', note: '' },
+        { id: 'f18', date: '2026-08-21', total_cost: 42.16, odometer_mi: 93341, trip_mi: 131, gallons: 8.97, price_per_gal: 4.699, fuel_type: 'Premium (93)', mpg: 14.60, cost_per_mi: 0.319, station: 'Framingham - Mobil', note: '' }
+      ],
+      maintenance: [
+        { id: 'm1', title: 'Engine Oil & Filter (Mobil 1 Full Synthetic)', lastDate: '2026-07-24', lastMi: 92940, intervalMi: 3500, cost: 65, notes: 'Mobil 1 Full Synthetic + OE filter (done w/ diff fluid & alignment on Jul 24)' },
+        { id: 'm-coolant', title: 'Coolant System Flush (Nissan Long Life Blue)', lastDate: '2026-03-30', lastMi: 90439, intervalMi: 30000, cost: 160, notes: 'Independence Nissan of Wellesley (Luis Escobar) — Part #999MP-L25500P' },
+        { id: 'm-trans', title: 'Transmission Fluid Flush (12 qts Matic-S ATF)', lastDate: '2026-03-31', lastMi: 90439, intervalMi: 30000, cost: 314.10, notes: 'Independence Nissan of Wellesley (Luis Escobar) — 5-speed RE5R05A, zero leaks' },
+        { id: 'm-diff', title: 'Rear Differential Fluid Change (80W-90)', lastDate: '2026-07-24', lastMi: 92940, intervalMi: 30000, cost: 60, notes: '2L 80W-90 gear oil changed on Jul 24, 2026' },
+        { id: 'm-align', title: '4-Wheel Alignment', lastDate: '2026-07-24', lastMi: 92940, intervalMi: 15000, cost: 100, notes: 'Toe 0.11° front / 0.14° rear; Camber -1.3° FL / -1.6° FR' },
+        { id: 'm2', title: 'Spark Plugs & Ignition Coils', lastDate: '2026-06-10', lastMi: 91811, intervalMi: 60000, cost: 220, notes: 'Replaced spark plugs & coils (noted oil on #5 tube seal — monitor valve cover)' },
+        { id: 'm3', title: 'Dual Throttle Body Cleaning & Idle Relearn', lastDate: '2026-06-10', lastMi: 91811, intervalMi: 30000, cost: 20, notes: 'Cleaned throttle bodies and completed idle air programming' },
+        { id: 'm-tierod', title: 'Rear Passenger-Side Tie Rod Replacement', lastDate: '2026-07-15', lastMi: 92831, intervalMi: 60000, cost: 85, notes: 'Replaced rear passenger-side tie rod' },
+        { id: 'm-softtop', title: 'Convertible Soft Top Replacement (AutoBerry)', lastDate: '2026-08-21', lastMi: 93341, intervalMi: 100000, cost: 0, notes: 'Installed Burgundy canvas soft top from AutoBerry' },
+        { id: 'm5', title: 'Convertible Top Weatherstripping Lube', lastDate: '2026-09-01', lastMi: 93341, intervalMi: 6000, cost: 15, notes: 'Silicone grease applied to soft top seals' },
+        { id: 'm-audio', title: 'Sony XAV-AX4000 Head Unit & LED Side Markers', lastDate: '2026-06-20', lastMi: 92257, intervalMi: 100000, cost: 0, notes: 'Swapped to Sony XAV-AX4000 receiver + LED side-marker install' }
+      ]
+    },
+    {
+      id: 'car-civic',
+      year: 2007,
+      make: 'Honda',
+      model: 'Civic',
+      trim: 'Daily Driver',
+      odometer: 163695,
+      fuelType: 'Regular (87)',
+      notes: '1.8L i-VTEC • Reliable commuter',
+      photo: '',
+      fuelLogs: [
+        { id: 'cf1', date: '2026-05-11', total_cost: 29.66, odometer_mi: 161098, trip_mi: null, gallons: 8.018, price_per_gal: 3.69, fuel_type: 'Regular (87)', mpg: null, cost_per_mi: null, station: 'Framingham - Mobil', note: 'First full fill-up' },
+        { id: 'cf2', date: '2026-05-27', total_cost: 28.01, odometer_mi: 161293, trip_mi: 195, gallons: 7.656, price_per_gal: 3.659, fuel_type: 'Regular (87)', mpg: 25.47, cost_per_mi: 0.145, station: 'Framingham - Mobil', note: '' },
+        { id: 'cf3', date: '2026-06-03', total_cost: 24.04, odometer_mi: 161455, trip_mi: 162, gallons: 6.87, price_per_gal: 3.499, fuel_type: 'Regular (87)', mpg: 23.58, cost_per_mi: 0.155, station: 'Framingham - Mobil', note: '' },
+        { id: 'cf4', date: '2026-06-23', total_cost: 26.00, odometer_mi: 161614, trip_mi: 159, gallons: 7.696, price_per_gal: 3.379, fuel_type: 'Regular (87)', mpg: 20.66, cost_per_mi: 0.169, station: 'Natick - Hess', note: '' },
+        { id: 'cf5', date: '2026-06-29', total_cost: 27.93, odometer_mi: 161831, trip_mi: 217, gallons: 9.312, price_per_gal: 2.999, fuel_type: 'Regular (87)', mpg: 23.30, cost_per_mi: 0.145, station: 'Framingham - Mobil', note: '' },
+        { id: 'cf6', date: '2026-07-02', total_cost: 25.77, odometer_mi: 161996, trip_mi: 165, gallons: 8.621, price_per_gal: 2.989, fuel_type: 'Regular (87)', mpg: 19.14, cost_per_mi: 0.157, station: 'Framingham - Mobil', note: '' },
+        { id: 'cf7', date: '2026-07-09', total_cost: 28.00, odometer_mi: 162207, trip_mi: 211, gallons: 8.754, price_per_gal: 3.199, fuel_type: 'Regular (87)', mpg: 24.10, cost_per_mi: 0.124, station: 'Framingham - Mobil', note: '' },
+        { id: 'cf8', date: '2026-07-17', total_cost: 24.01, odometer_mi: 162345, trip_mi: 138, gallons: 7.063, price_per_gal: 3.399, fuel_type: 'Regular (87)', mpg: 19.54, cost_per_mi: 0.164, station: 'Framingham - Mobil', note: '' },
+        { id: 'cf9', date: '2026-07-24', total_cost: 22.99, odometer_mi: 162494, trip_mi: 149, gallons: 6.69, price_per_gal: 3.439, fuel_type: 'Regular (87)', mpg: 22.27, cost_per_mi: 0.153, station: 'Framingham - Mobil', note: '' },
+        { id: 'cf10', date: '2026-08-03', total_cost: 28.09, odometer_mi: 162681, trip_mi: 187, gallons: 8.263, price_per_gal: 3.399, fuel_type: 'Regular (87)', mpg: 22.63, cost_per_mi: 0.152, station: 'Framingham - Mobil', note: '' },
+        { id: 'cf11', date: '2026-08-11', total_cost: 30.03, odometer_mi: 162841, trip_mi: 160, gallons: 8.46, price_per_gal: 3.549, fuel_type: 'Regular (87)', mpg: 18.91, cost_per_mi: 0.18, station: 'Speedway', note: '' },
+        { id: 'cf12', date: '2026-08-18', total_cost: 25.04, odometer_mi: 163027, trip_mi: 186, gallons: 7.64, price_per_gal: 3.279, fuel_type: 'Regular (87)', mpg: 24.35, cost_per_mi: 0.146, station: 'Framingham - Cumberland Farms', note: '' },
+        { id: 'cf13', date: '2026-08-25', total_cost: 27.21, odometer_mi: 163206, trip_mi: 179, gallons: 8.01, price_per_gal: 3.399, fuel_type: 'Regular (87)', mpg: 22.35, cost_per_mi: 0.147, station: 'Framingham - Mobil', note: '' },
+        { id: 'cf14', date: '2026-08-28', total_cost: 23.35, odometer_mi: 163364, trip_mi: 158, gallons: 6.79, price_per_gal: 3.439, fuel_type: 'Regular (87)', mpg: 23.27, cost_per_mi: 0.146, station: 'Framingham - Mobil', note: '' },
+        { id: 'cf15', date: '2026-09-03', total_cost: 28.00, odometer_mi: 163544, trip_mi: 180, gallons: 7.87, price_per_gal: 3.559, fuel_type: 'Regular (87)', mpg: 22.87, cost_per_mi: 0.15, station: 'Framingham - Mobil', note: '' },
+        { id: 'cf16', date: '2026-09-06', total_cost: 22.11, odometer_mi: 163695, trip_mi: 151, gallons: 5.61, price_per_gal: 3.939, fuel_type: 'Regular (87)', mpg: 26.92, cost_per_mi: 0.132, station: 'Hyannis - Speedway', note: '' }
+      ],
+      maintenance: [
+        { id: 'cm-lucas', title: 'Lucas Transmission Fix Additive', lastDate: '2026-07-16', lastMi: 162325, intervalMi: 30000, cost: 14.44, notes: 'Added half-bottle (~350 ml) for minor shift hesitation; verified level at MAX (engine off 1–2 min)' },
+        { id: 'cm1', title: 'Engine Oil & Filter (5W-20)', lastDate: '2026-08-01', lastMi: 161500, intervalMi: 5000, cost: 45, notes: 'Full synthetic' },
+        { id: 'cm2', title: 'Tire Rotation & Balance', lastDate: '2026-06-15', lastMi: 160000, intervalMi: 7500, cost: 40, notes: '' },
+        { id: 'cm3', title: 'Engine & Cabin Air Filters', lastDate: '2026-04-10', lastMi: 155000, intervalMi: 15000, cost: 35, notes: '' }
+      ]
+    },
+    {
+      id: 'car-3',
+      year: 2024,
+      make: 'Honda',
+      model: 'CR-V',
+      trim: 'EX',
+      odometer: 18000,
+      fuelType: 'Regular (87)',
+      notes: '1.5L VTEC Turbo • CVT • 0W-20 Synthetic',
+      photo: '',
+      fuelLogs: [],
+      maintenance: [
+        { id: 'crv1', title: 'Engine Oil & Filter (0W-20 Full Synthetic)', lastDate: '2026-08-01', lastMi: 15000, intervalMi: 7500, cost: 65, notes: 'Honda Genuine 0W-20 (3.7 qt w/ filter) — or per Maintenance Minder' },
+        { id: 'crv2', title: 'Tire Rotation & Pressure Check', lastDate: '2026-08-01', lastMi: 15000, intervalMi: 7500, cost: 35, notes: '18" EX tires: 35 PSI front / 32 PSI rear' },
+        { id: 'crv3', title: 'Engine & Cabin Air Filters', lastDate: '2026-08-01', lastMi: 15000, intervalMi: 15000, cost: 45, notes: 'Maintenance Minder sub-code 2' },
+        { id: 'crv4', title: 'CVT Transmission Fluid (Honda HCF-2)', lastDate: '2024-01-01', lastMi: 0, intervalMi: 30000, cost: 190, notes: 'Maintenance Minder sub-code 3' },
+        { id: 'crv5', title: 'Brake Fluid Flush (DOT 3)', lastDate: '2024-01-01', lastMi: 0, intervalMi: 45000, cost: 130, notes: 'Replace every 3 years regardless of mileage (sub-code 7)' }
+      ]
+    }
+  ]
+};
+
+let state = loadState();
+let currentCarId = state.currentCarId || state.cars[0].id;
+let activeTab = 'dashboard';
+let carModalMode = 'edit';
+let pendingModalPhoto = '';
+let quickUploadTargetCarId = null;
+let fuelChartInstance = null;
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.cars) && parsed.cars.length > 0) {
+        const civic = parsed.cars.find(c => c.id === 'car-civic');
+        const defaultCivic = DEFAULT_DATA.cars.find(c => c.id === 'car-civic');
+        if (civic && defaultCivic && (!civic.fuelLogs || civic.fuelLogs.length === 0)) {
+          civic.fuelLogs = JSON.parse(JSON.stringify(defaultCivic.fuelLogs));
+          civic.odometer = Math.max(Number(civic.odometer) || 0, defaultCivic.odometer);
+        }
+        const car3Idx = parsed.cars.findIndex(c => c.id === 'car-3' && c.make === 'My 3rd');
+        const defaultCar3 = DEFAULT_DATA.cars.find(c => c.id === 'car-3');
+        if (car3Idx !== -1 && defaultCar3) {
+          parsed.cars[car3Idx] = JSON.parse(JSON.stringify(defaultCar3));
+        }
+        ['car-350z', 'car-civic'].forEach(cid => {
+          const savedCar = parsed.cars.find(c => c.id === cid);
+          const defCar = DEFAULT_DATA.cars.find(c => c.id === cid);
+          if (savedCar && defCar) {
+            savedCar.maintenance = savedCar.maintenance || [];
+            // Replace old combined m4 if present
+            savedCar.maintenance = savedCar.maintenance.filter(m => m.id !== 'm4');
+            const syncVersionKey = 'm_garage_maint_synced_v3';
+            const needsSync = !localStorage.getItem(syncVersionKey);
+            defCar.maintenance.forEach(dm => {
+              const existingIdx = savedCar.maintenance.findIndex(sm => sm.id === dm.id);
+              if (existingIdx === -1) {
+                savedCar.maintenance.push(JSON.parse(JSON.stringify(dm)));
+              } else if (needsSync) {
+                savedCar.maintenance[existingIdx] = JSON.parse(JSON.stringify(dm));
+              }
+            });
+            if (needsSync) localStorage.setItem(syncVersionKey, '1');
+          }
+        });
+        return parsed;
+      }
+    }
+  } catch (e) { console.error(e); }
+  return JSON.parse(JSON.stringify(DEFAULT_DATA));
+}
+
+function saveState() {
+  state.currentCarId = currentCarId;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (e) {
+    showToast('Storage nearly full — try smaller photos or export backup.');
+  }
+}
+
+function getCurrentCar() {
+  return state.cars.find(c => c.id === currentCarId) || state.cars[0];
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+}
+
+// IMAGE COMPRESSION (HTML5 Canvas -> max 800px, JPEG 0.78)
+function compressImageFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX = 800;
+        let w = img.width, h = img.height;
+        if (w > MAX || h > MAX) {
+          if (w > h) { h = Math.round(h * (MAX / w)); w = MAX; }
+          else { w = Math.round(w * (MAX / h)); h = MAX; }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      img.onerror = reject;
+      img.src = e.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function triggerQuickPhotoUpload(carId) {
+  quickUploadTargetCarId = carId;
+  const inp = document.getElementById('quickPhotoInput');
+  inp.value = '';
+  inp.click();
+}
+
+async function handleQuickPhotoSelected(e) {
+  const file = e.target.files?.[0];
+  if (!file || !quickUploadTargetCarId) return;
+  try {
+    const dataUrl = await compressImageFile(file);
+    const car = state.cars.find(c => c.id === quickUploadTargetCarId);
+    if (car) {
+      car.photo = dataUrl;
+      saveState();
+      renderAll();
+      showToast('Car photo updated!');
+    }
+  } catch (err) {
+    showToast('Could not read image file.');
+  }
+}
+
+// HEALTH SCORE CALCULATION
+function calcCarHealth(car) {
+  let score = 100;
+  let overdue = 0;
+  let dueSoon = 0;
+  (car.maintenance || []).forEach(m => {
+    const dueAt = (Number(m.lastMi) || 0) + (Number(m.intervalMi) || 5000);
+    const remaining = dueAt - (Number(car.odometer) || 0);
+    if (remaining <= 0) { score -= 14; overdue++; }
+    else if (remaining <= 750) { score -= 5; dueSoon++; }
+  });
+  const validMpgs = (car.fuelLogs || []).filter(f => f.mpg && f.mpg > 5 && f.mpg < 45).map(f => f.mpg);
+  if (validMpgs.length >= 4) {
+    const avg = validMpgs.reduce((a, b) => a + b, 0) / validMpgs.length;
+    const recent = validMpgs[validMpgs.length - 1];
+    if (recent < avg * 0.85) score -= 6;
+  }
+  score = Math.max(35, Math.min(100, Math.round(score)));
+  return { score, overdue, dueSoon };
+}
+
+// RENDER SWITCHER
+function renderSwitcher() {
+  const wrap = document.getElementById('carSwitcher');
+  wrap.innerHTML = '';
+  state.cars.forEach(car => {
+    const active = car.id === currentCarId;
+    const btn = document.createElement('div');
+    btn.className = `shrink-0 flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-xl border cursor-pointer transition ${
+      active
+        ? 'bg-violet-600/20 border-violet-500 text-white shadow-md shadow-violet-600/10'
+        : 'bg-card border-borderc text-slate-300 hover:bg-card2'
+    }`;
+    btn.onclick = () => {
+      currentCarId = car.id;
+      saveState();
+      renderAll();
+    };
+
+    const thumb = car.photo
+      ? `<img src="${car.photo}" class="w-8 h-8 rounded-lg object-cover border border-white/10" />`
+      : `<div class="w-8 h-8 rounded-lg bg-card2 flex items-center justify-center border border-borderc"><i data-lucide="car" class="w-4 h-4 text-violet-400"></i></div>`;
+
+    btn.innerHTML = `
+      <div class="relative group" onclick="event.stopPropagation(); triggerQuickPhotoUpload('${car.id}')" title="Change photo">
+        ${thumb}
+        <div class="absolute inset-0 bg-black/55 rounded-lg opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
+          <i data-lucide="camera" class="w-3.5 h-3.5 text-white"></i>
+        </div>
+      </div>
+      <div class="leading-tight">
+        <div class="text-xs font-bold whitespace-nowrap">${car.year} ${car.model}</div>
+        <div class="text-[10px] text-slate-400 whitespace-nowrap">${Number(car.odometer).toLocaleString()} mi</div>
+      </div>
+    `;
+    wrap.appendChild(btn);
+  });
+
+  // Add Car Pill
+  const addBtn = document.createElement('button');
+  addBtn.className = 'shrink-0 px-3 py-2 rounded-xl border border-dashed border-borderc text-xs text-slate-400 hover:text-white hover:border-violet-500 flex items-center gap-1 transition';
+  addBtn.onclick = () => openCarModal('add');
+  addBtn.innerHTML = `<i data-lucide="plus" class="w-3.5 h-3.5"></i> Add`;
+  wrap.appendChild(addBtn);
+}
+
+// RENDER DASHBOARD
+function renderDashboard() {
+  const car = getCurrentCar();
+  const health = calcCarHealth(car);
+
+  // Hero photo
+  const img = document.getElementById('heroPhotoImg');
+  const ph = document.getElementById('heroPhotoPlaceholder');
+  if (car.photo) {
+    img.src = car.photo;
+    img.classList.remove('hidden');
+    ph.classList.add('hidden');
+  } else {
+    img.classList.add('hidden');
+    ph.classList.remove('hidden');
+  }
+
+  document.getElementById('heroYearBadge').textContent = car.year;
+  document.getElementById('heroTrimText').textContent = car.trim || car.fuelType;
+  document.getElementById('heroCarName').textContent = `${car.make} ${car.model}`;
+  document.getElementById('heroOdometer').innerHTML = `<i data-lucide="milestone" class="w-3.5 h-3.5 text-violet-400"></i> ${Number(car.odometer).toLocaleString()} mi • ${car.fuelType}`;
+
+  const scoreEl = document.getElementById('heroHealthScore');
+  scoreEl.textContent = `${health.score}%`;
+  scoreEl.className = `text-xl font-black leading-none mt-0.5 ${
+    health.score >= 85 ? 'text-emerald-400' : health.score >= 65 ? 'text-amber-400' : 'text-rose-400'
+  }`;
+
+  // Fuel KPIs
+  const logs = [...(car.fuelLogs || [])].sort((a, b) => a.odometer_mi - b.odometer_mi);
+  const mpgLogs = logs.filter(l => l.mpg && l.mpg > 0);
+  const avgMpg = mpgLogs.length ? (mpgLogs.reduce((s, l) => s + Number(l.mpg), 0) / mpgLogs.length) : null;
+  const lastMpg = mpgLogs.length ? mpgLogs[mpgLogs.length - 1].mpg : null;
+  const totalSpent = logs.reduce((s, l) => s + (Number(l.total_cost) || 0), 0);
+  const costMiLogs = logs.filter(l => l.cost_per_mi && l.cost_per_mi > 0);
+  const avgCostMi = costMiLogs.length ? (costMiLogs.reduce((s, l) => s + Number(l.cost_per_mi), 0) / costMiLogs.length) : null;
+  const priceLogs = logs.filter(l => l.price_per_gal > 0);
+  const avgPrice = priceLogs.length ? (priceLogs.reduce((s, l) => s + Number(l.price_per_gal), 0) / priceLogs.length) : null;
+
+  document.getElementById('kpiAvgMpg').textContent = avgMpg ? `${avgMpg.toFixed(1)}` : '--';
+  document.getElementById('kpiLastMpg').textContent = lastMpg ? `Last: ${Number(lastMpg).toFixed(2)} mpg` : 'No fill-ups yet';
+  document.getElementById('kpiCostPerMi').textContent = avgCostMi ? `$${avgCostMi.toFixed(2)}` : '--';
+  document.getElementById('kpiAvgPrice').textContent = avgPrice ? `Avg: $${avgPrice.toFixed(2)}/gal` : 'Avg/gal: --';
+  document.getElementById('kpiTotalSpent').textContent = `$${totalSpent.toFixed(0)}`;
+  document.getElementById('kpiFillCount').textContent = `${logs.length} fill-up${logs.length === 1 ? '' : 's'}`;
+
+  const alertCount = health.overdue + health.dueSoon;
+  document.getElementById('kpiAlerts').textContent = alertCount;
+  document.getElementById('kpiAlerts').className = `text-xl font-bold ${health.overdue > 0 ? 'text-rose-400' : health.dueSoon > 0 ? 'text-amber-400' : 'text-emerald-400'}`;
+  document.getElementById('kpiAlertsSub').textContent = health.overdue > 0 ? `${health.overdue} overdue` : health.dueSoon > 0 ? `${health.dueSoon} due soon` : 'All up to date';
+
+  renderFuelChart(logs);
+  renderDashMaint(car);
+}
+
+function renderFuelChart(logs) {
+  const ctx = document.getElementById('fuelChart').getContext('2d');
+  if (fuelChartInstance) fuelChartInstance.destroy();
+  const recent = logs.slice(-14);
+  const labels = recent.map(l => l.date.slice(5));
+  const mpgs = recent.map(l => l.mpg || null);
+  const prices = recent.map(l => l.price_per_gal || null);
+
+  fuelChartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: labels.length ? labels : ['No Data'],
+      datasets: [
+        {
+          label: 'MPG',
+          data: mpgs.length ? mpgs : [0],
+          borderColor: '#34d399',
+          backgroundColor: 'rgba(52, 211, 153, 0.12)',
+          tension: 0.35,
+          fill: true,
+          yAxisID: 'y',
+          pointRadius: 3
+        },
+        {
+          label: '$/Gal',
+          data: prices.length ? prices : [0],
+          borderColor: '#a78bfa',
+          borderDash: [4, 4],
+          tension: 0.35,
+          fill: false,
+          yAxisID: 'y1',
+          pointRadius: 2.5
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color: '#94a3b8', boxWidth: 10, font: { size: 11 } } }
+      },
+      scales: {
+        x: { ticks: { color: '#64748b', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+        y: { position: 'left', ticks: { color: '#34d399', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
+        y1: { position: 'right', ticks: { color: '#a78bfa', font: { size: 10 }, callback: v => '$' + v }, grid: { drawOnChartArea: false } }
+      }
+    }
+  });
+}
+
+function getMaintStatus(m, odo) {
+  const dueAt = (Number(m.lastMi) || 0) + (Number(m.intervalMi) || 5000);
+  const rem = dueAt - (Number(odo) || 0);
+  const pct = Math.max(0, Math.min(100, Math.round(((odo - m.lastMi) / m.intervalMi) * 100)));
+  if (rem <= 0) return { label: `Overdue by ${Math.abs(rem).toLocaleString()} mi`, color: 'rose', dueAt, rem, pct: 100 };
+  if (rem <= 750) return { label: `Due in ${rem.toLocaleString()} mi`, color: 'amber', dueAt, rem, pct };
+  return { label: `${rem.toLocaleString()} mi left`, color: 'emerald', dueAt, rem, pct };
+}
+
+function renderDashMaint(car) {
+  const el = document.getElementById('dashMaintList');
+  const items = [...(car.maintenance || [])]
+    .map(m => ({ ...m, st: getMaintStatus(m, car.odometer) }))
+    .sort((a, b) => a.st.rem - b.st.rem)
+    .slice(0, 3);
+
+  if (!items.length) {
+    el.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">No maintenance items yet.</p>`;
+    return;
+  }
+  el.innerHTML = items.map(m => {
+    const badgeCls = m.st.color === 'rose' ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+      : m.st.color === 'amber' ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+      : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+    return `
+      <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-bg/70 border border-borderc/80">
+        <div class="min-w-0">
+          <div class="text-xs font-semibold text-white truncate">${m.title}</div>
+          <div class="text-[11px] text-slate-400">Due at ${m.st.dueAt.toLocaleString()} mi</div>
+        </div>
+        <span class="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-lg border ${badgeCls}">${m.st.label}</span>
+      </div>
+    `;
+  }).join('');
+}
+
+// RENDER FUEL LIST
+function renderFuelList() {
+  const car = getCurrentCar();
+  const list = document.getElementById('fuelList');
+  const logs = [...(car.fuelLogs || [])].sort((a, b) => b.odometer_mi - a.odometer_mi);
+  document.getElementById('fuelTabSub').textContent = `${car.year} ${car.make} ${car.model} • ${logs.length} entries`;
+
+  if (!logs.length) {
+    list.innerHTML = `
+      <div class="bg-card border border-borderc rounded-2xl p-8 text-center">
+        <i data-lucide="fuel" class="w-8 h-8 text-violet-400 mx-auto mb-2"></i>
+        <p class="text-sm font-semibold text-white">No fuel logs yet</p>
+        <p class="text-xs text-slate-400 mt-1">Tap "Add Fill-Up" to start tracking MPG and gas costs.</p>
+      </div>`;
+    return;
+  }
+
+  list.innerHTML = logs.map(l => {
+    const mpgColor = !l.mpg ? 'text-slate-400' : l.mpg >= 17 ? 'text-emerald-400' : l.mpg >= 15 ? 'text-amber-400' : 'text-rose-400';
+    return `
+      <div class="bg-card border border-borderc rounded-2xl p-3.5 space-y-2">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="text-sm font-bold text-white">${l.date} <span class="text-violet-400 ml-1">$${Number(l.total_cost).toFixed(2)}</span></div>
+            <div class="text-xs text-slate-400 mt-0.5">${l.gallons} gal → $${Number(l.price_per_gal).toFixed(3)}/gal (${l.fuel_type || car.fuelType})</div>
+          </div>
+          <div class="text-right">
+            <div class="text-xs font-bold text-white">${Number(l.odometer_mi).toLocaleString()} mi</div>
+            ${l.trip_mi ? `<span class="inline-block text-[10px] px-2 py-0.5 rounded-md bg-violet-500/20 text-violet-300 mt-0.5">+${l.trip_mi} mi</span>` : ''}
+          </div>
+        </div>
+        <div class="flex items-center justify-between pt-1.5 border-t border-borderc/60 text-xs">
+          <div class="flex items-center gap-3">
+            <span class="font-bold ${mpgColor}">${l.mpg ? `${Number(l.mpg).toFixed(2)} mpg` : 'Baseline'}</span>
+            ${l.cost_per_mi ? `<span class="text-slate-400">$${Number(l.cost_per_mi).toFixed(3)}/mi</span>` : ''}
+            <span class="text-slate-400 truncate max-w-[140px]">${l.station || ''}</span>
+          </div>
+          <button onclick="deleteFuelLog('${l.id}')" class="text-slate-500 hover:text-rose-400 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+        </div>
+        ${l.note ? `<div class="text-[11px] text-slate-400 italic">${l.note}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+// RENDER MAINTENANCE LIST
+function renderMaintList() {
+  const car = getCurrentCar();
+  const list = document.getElementById('maintList');
+  const items = [...(car.maintenance || [])]
+    .map(m => ({ ...m, st: getMaintStatus(m, car.odometer) }))
+    .sort((a, b) => a.st.rem - b.st.rem);
+
+  if (!items.length) {
+    list.innerHTML = `
+      <div class="bg-card border border-borderc rounded-2xl p-8 text-center">
+        <i data-lucide="wrench" class="w-8 h-8 text-violet-400 mx-auto mb-2"></i>
+        <p class="text-sm font-semibold text-white">No service items tracked</p>
+        <p class="text-xs text-slate-400 mt-1">Add oil changes, brakes, tires, or fluids to stay ahead.</p>
+      </div>`;
+    return;
+  }
+
+  list.innerHTML = items.map(m => {
+    const barColor = m.st.color === 'rose' ? 'bg-rose-500' : m.st.color === 'amber' ? 'bg-amber-400' : 'bg-emerald-400';
+    const badgeCls = m.st.color === 'rose' ? 'bg-rose-500/15 text-rose-400' : m.st.color === 'amber' ? 'bg-amber-500/15 text-amber-400' : 'bg-emerald-500/15 text-emerald-400';
+    return `
+      <div class="bg-card border border-borderc rounded-2xl p-3.5 space-y-2.5">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h4 class="text-sm font-bold text-white">${m.title}</h4>
+            <p class="text-[11px] text-slate-400 mt-0.5">Last: ${m.lastDate} at ${Number(m.lastMi).toLocaleString()} mi • Every ${Number(m.intervalMi).toLocaleString()} mi</p>
+          </div>
+          <span class="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-lg ${badgeCls}">${m.st.label}</span>
+        </div>
+        <div class="w-full h-1.5 bg-bg rounded-full overflow-hidden">
+          <div class="h-full ${barColor} rounded-full" style="width:${m.st.pct}%"></div>
+        </div>
+        <div class="flex items-center justify-between text-xs pt-0.5">
+          <span class="text-slate-400 truncate max-w-[60%]">${m.notes || (m.cost ? `Est. $${m.cost}` : '')}</span>
+          <div class="flex items-center gap-2">
+            <button onclick="markMaintDone('${m.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 font-semibold text-[11px] border border-emerald-500/30">Mark Done</button>
+            <button onclick="deleteMaint('${m.id}')" class="text-slate-500 hover:text-rose-400 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// TAB SWITCHING
+function switchTab(tab) {
+  activeTab = tab;
+  ['dashboard', 'fuel', 'maintenance', 'ai'].forEach(t => {
+    document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+  });
+  document.querySelectorAll('.nav-btn').forEach(b => {
+    const isAct = b.dataset.tab === tab;
+    b.classList.toggle('text-violet-400', isAct);
+    b.classList.toggle('text-slate-400', !isAct);
+  });
+  if (tab === 'dashboard') renderDashboard();
+  if (tab === 'fuel') renderFuelList();
+  if (tab === 'maintenance') renderMaintList();
+  lucide.createIcons();
+}
+
+// MODALS
+function closeModal(id) {
+  document.getElementById(id).classList.add('hidden');
+}
+
+function openLightbox() {
+  const car = getCurrentCar();
+  if (!car.photo) return;
+  document.getElementById('lightboxImg').src = car.photo;
+  document.getElementById('lightboxModal').classList.remove('hidden');
+}
+
+function openCarModal(mode) {
+  carModalMode = mode;
+  const car = mode === 'edit' ? getCurrentCar() : { year: 2022, make: '', model: '', trim: '', odometer: 0, fuelType: 'Regular (87)', notes: '', photo: '' };
+  document.getElementById('carModalTitle').textContent = mode === 'edit' ? 'Edit Vehicle' : 'Add New Vehicle';
+  document.getElementById('carYear').value = car.year;
+  document.getElementById('carMake').value = car.make;
+  document.getElementById('carModel').value = car.model;
+  document.getElementById('carTrim').value = car.trim || '';
+  document.getElementById('carOdo').value = car.odometer;
+  document.getElementById('carFuelType').value = car.fuelType || 'Regular (87)';
+  document.getElementById('carNotes').value = car.notes || '';
+  document.getElementById('modalPhotoUrl').value = '';
+  document.getElementById('deleteCarBtn').classList.toggle('hidden', mode === 'add' || state.cars.length <= 1);
+  setModalPhotoPreview(car.photo || '');
+  document.getElementById('carModal').classList.remove('hidden');
+  lucide.createIcons();
+}
+
+function setModalPhotoPreview(src) {
+  pendingModalPhoto = src;
+  const wrap = document.getElementById('modalPhotoPreviewWrap');
+  const empty = document.getElementById('modalPhotoEmpty');
+  const img = document.getElementById('modalPhotoPreview');
+  if (src) {
+    img.src = src;
+    wrap.classList.remove('hidden');
+    empty.classList.add('hidden');
+  } else {
+    img.src = '';
+    wrap.classList.add('hidden');
+    empty.classList.remove('hidden');
+  }
+}
+
+function clearModalPhoto() {
+  setModalPhotoPreview('');
+}
+
+async function handleModalPhotoFile(e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const dataUrl = await compressImageFile(file);
+  setModalPhotoPreview(dataUrl);
+}
+
+function handleDragOver(e) {
+  e.preventDefault();
+  document.getElementById('modalPhotoDropzone').classList.add('dropzone-active');
+}
+function handleDragLeave() {
+  document.getElementById('modalPhotoDropzone').classList.remove('dropzone-active');
+}
+async function handleDrop(e) {
+  e.preventDefault();
+  handleDragLeave();
+  const file = e.dataTransfer?.files?.[0];
+  if (file && file.type.startsWith('image/')) {
+    const dataUrl = await compressImageFile(file);
+    setModalPhotoPreview(dataUrl);
+  }
+}
+
+function applyPhotoUrl() {
+  const url = document.getElementById('modalPhotoUrl').value.trim();
+  if (!url) return;
+  setModalPhotoPreview(url);
+  showToast('Photo URL loaded!');
+}
+
+function saveCarForm(e) {
+  e.preventDefault();
+  const payload = {
+    year: Number(document.getElementById('carYear').value),
+    make: document.getElementById('carMake').value.trim(),
+    model: document.getElementById('carModel').value.trim(),
+    trim: document.getElementById('carTrim').value.trim(),
+    odometer: Number(document.getElementById('carOdo').value),
+    fuelType: document.getElementById('carFuelType').value,
+    notes: document.getElementById('carNotes').value.trim(),
+    photo: pendingModalPhoto
+  };
+  if (carModalMode === 'edit') {
+    const car = getCurrentCar();
+    Object.assign(car, payload);
+  } else {
+    const newCar = { id: 'car-' + Date.now(), ...payload, fuelLogs: [], maintenance: [] };
+    state.cars.push(newCar);
+    currentCarId = newCar.id;
+  }
+  saveState();
+  closeModal('carModal');
+  renderAll();
+  showToast('Vehicle saved!');
+}
+
+function deleteCurrentCar() {
+  if (state.cars.length <= 1) return;
+  if (!confirm('Delete this vehicle and all its logs?')) return;
+  state.cars = state.cars.filter(c => c.id !== currentCarId);
+  currentCarId = state.cars[0].id;
+  saveState();
+  closeModal('carModal');
+  renderAll();
+  showToast('Vehicle removed.');
+}
+
+// FUEL MODAL
+function openFuelModal() {
+  const car = getCurrentCar();
+  document.getElementById('fuelDate').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('fuelOdo').value = car.odometer;
+  document.getElementById('fuelGallons').value = '';
+  document.getElementById('fuelPrice').value = car.fuelLogs?.length ? car.fuelLogs[car.fuelLogs.length - 1].price_per_gal : '';
+  document.getElementById('fuelTotal').value = '';
+  document.getElementById('fuelStation').value = car.fuelLogs?.length ? car.fuelLogs[car.fuelLogs.length - 1].station : '';
+  document.getElementById('fuelGrade').value = car.fuelType || 'Premium (93)';
+  document.getElementById('fuelNote').value = '';
+  document.getElementById('fuelModal').classList.remove('hidden');
+}
+
+function autoCalcFuelTotal() {
+  const g = parseFloat(document.getElementById('fuelGallons').value);
+  const p = parseFloat(document.getElementById('fuelPrice').value);
+  if (g > 0 && p > 0) {
+    document.getElementById('fuelTotal').value = (g * p).toFixed(2);
+  }
+}
+
+function saveFuelForm(e) {
+  e.preventDefault();
+  const car = getCurrentCar();
+  const odo = Number(document.getElementById('fuelOdo').value);
+  const gal = Number(document.getElementById('fuelGallons').value);
+  const price = Number(document.getElementById('fuelPrice').value);
+  const total = Number(document.getElementById('fuelTotal').value);
+
+  const prevLogs = [...(car.fuelLogs || [])].filter(l => l.odometer_mi < odo).sort((a, b) => b.odometer_mi - a.odometer_mi);
+  const prevOdo = prevLogs.length ? prevLogs[0].odometer_mi : null;
+  const trip = prevOdo ? (odo - prevOdo) : null;
+  const mpg = (trip && gal > 0) ? Number((trip / gal).toFixed(2)) : null;
+  const costMi = (trip && total > 0) ? Number((total / trip).toFixed(3)) : null;
+
+  car.fuelLogs.push({
+    id: 'f-' + Date.now(),
+    date: document.getElementById('fuelDate').value,
+    odometer_mi: odo,
+    trip_mi: trip,
+    gallons: gal,
+    price_per_gal: price,
+    total_cost: total,
+    fuel_type: document.getElementById('fuelGrade').value,
+    mpg,
+    cost_per_mi: costMi,
+    station: document.getElementById('fuelStation').value.trim(),
+    note: document.getElementById('fuelNote').value.trim()
+  });
+
+  if (odo > car.odometer) car.odometer = odo;
+  saveState();
+  closeModal('fuelModal');
+  renderAll();
+  showToast('Fill-up logged!');
+}
+
+function deleteFuelLog(id) {
+  const car = getCurrentCar();
+  car.fuelLogs = car.fuelLogs.filter(l => l.id !== id);
+  saveState();
+  renderAll();
+  showToast('Fill-up deleted.');
+}
+
+// MAINTENANCE MODAL
+function openMaintModal() {
+  const car = getCurrentCar();
+  document.getElementById('maintTitle').value = '';
+  document.getElementById('maintDate').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('maintLastMi').value = car.odometer;
+  document.getElementById('maintIntervalMi').value = 5000;
+  document.getElementById('maintCost').value = '';
+  document.getElementById('maintNotes').value = '';
+  document.getElementById('maintModal').classList.remove('hidden');
+}
+
+function saveMaintForm(e) {
+  e.preventDefault();
+  const car = getCurrentCar();
+  car.maintenance.push({
+    id: 'm-' + Date.now(),
+    title: document.getElementById('maintTitle').value.trim(),
+    lastDate: document.getElementById('maintDate').value,
+    lastMi: Number(document.getElementById('maintLastMi').value),
+    intervalMi: Number(document.getElementById('maintIntervalMi').value),
+    cost: Number(document.getElementById('maintCost').value) || 0,
+    notes: document.getElementById('maintNotes').value.trim()
+  });
+  saveState();
+  closeModal('maintModal');
+  renderAll();
+  showToast('Service item added!');
+}
+
+function markMaintDone(id) {
+  const car = getCurrentCar();
+  const item = car.maintenance.find(m => m.id === id);
+  if (!item) return;
+  item.lastMi = car.odometer;
+  item.lastDate = new Date().toISOString().slice(0, 10);
+  saveState();
+  renderAll();
+  showToast(`Marked "${item.title}" as done!`);
+}
+
+function deleteMaint(id) {
+  const car = getCurrentCar();
+  car.maintenance = car.maintenance.filter(m => m.id !== id);
+  saveState();
+  renderAll();
+  showToast('Service item removed.');
+}
+
+// AI HEALTH PREDICTOR (Offline Engine + Optional Live Gemini API)
+function toggleApiKeyBox() {
+  const box = document.getElementById('apiKeyBox');
+  box.classList.toggle('hidden');
+  document.getElementById('geminiKeyInput').value = localStorage.getItem(API_KEY_STORAGE) || '';
+}
+function saveApiKey() {
+  localStorage.setItem(API_KEY_STORAGE, document.getElementById('geminiKeyInput').value.trim());
+  document.getElementById('apiKeyBox').classList.add('hidden');
+  showToast('API key saved locally!');
+}
+
+async function runHealthAnalysis() {
+  const car = getCurrentCar();
+  const symptoms = document.getElementById('aiSymptomInput').value.trim();
+  const apiKey = localStorage.getItem(API_KEY_STORAGE) || '';
+  const container = document.getElementById('aiResultContainer');
+  const btn = document.getElementById('runAiBtn');
+
+  btn.disabled = true;
+  btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Analyzing ${car.year} ${car.model}...`;
+  lucide.createIcons();
+
+  // If user configured a Gemini API key, call Gemini live; otherwise run rich local diagnostic engine
+  if (apiKey) {
+    try {
+      const summary = {
+        vehicle: `${car.year} ${car.make} ${car.model} ${car.trim}`,
+        odometer: car.odometer,
+        notes: car.notes,
+        recentFuel: car.fuelLogs.slice(-6),
+        maintenance: car.maintenance.map(m => ({ ...m, status: getMaintStatus(m, car.odometer).label })),
+        reportedSymptoms: symptoms || 'None'
+      };
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: `You are an expert automotive mechanic. Analyze this vehicle data and give a concise, practical health forecast in clean bullet points (Immediate Priorities, Mileage-Based Watchlist, MPG / Fuel Insight, and Symptom Diagnosis if provided):\n${JSON.stringify(summary)}` }] }]
+        })
+      });
+      const json = await resp.json();
+      const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (text) {
+        container.innerHTML = `
+          <div class="bg-card border border-violet-500/40 rounded-2xl p-4 space-y-2">
+            <div class="flex items-center gap-2 text-xs font-bold text-violet-300">
+              <i data-lucide="sparkles" class="w-4 h-4"></i> Live Gemini AI Diagnosis
+            </div>
+            <div class="text-xs sm:text-sm text-slate-200 whitespace-pre-wrap leading-relaxed">${text.replace(/</g, '&lt;')}</div>
+          </div>`;
+        resetAiBtn();
+        return;
+      }
+    } catch (err) {
+      console.warn('Falling back to offline engine', err);
+    }
+  }
+
+  // Built-in Offline Predictive Engine
+  setTimeout(() => {
+    const health = calcCarHealth(car);
+    const alerts = (car.maintenance || []).map(m => ({ ...m, st: getMaintStatus(m, car.odometer) })).filter(m => m.st.rem <= 1500);
+    const logs = (car.fuelLogs || []).filter(f => f.mpg && f.mpg > 5 && f.mpg < 45);
+    const avgMpg = logs.length ? (logs.reduce((s, l) => s + l.mpg, 0) / logs.length).toFixed(1) : null;
+    const recent3 = logs.slice(-3);
+    const recentAvg = recent3.length ? (recent3.reduce((s, l) => s + l.mpg, 0) / recent3.length).toFixed(1) : null;
+
+    const modelTips = [];
+    const keyStr = `${car.make} ${car.model}`.toLowerCase();
+    if (keyStr.includes('350z')) {
+      modelTips.push('**VQ35HR Gallery Gaskets (90k–120k mi):** Watch cold/warm oil pressure on the gauge—healthy warm idle should stay above ~14–15 PSI.');
+      modelTips.push('**Differential & Rear Subframe Bushings:** Common wear item near 95k miles; inspect for black silicone fluid streaks on the rear diff cover.');
+      modelTips.push('**Coolant Bleed & Heater Hose Coupler:** The plastic heater core hose connector near the firewall gets brittle with age—upgrading to an aluminum bleeder port prevents sudden leaks.');
+      modelTips.push('**MPG Pattern:** Your recent fill-ups hover around ~14.5–15 mpg (typical spirited city driving for a 350Z). Cleaning MAF sensors or checking tire pressures (35 PSI) can recover 1–2 mpg.');
+    } else if (keyStr.includes('civic')) {
+      modelTips.push('**Engine Mounts (120k+ mi):** 2007 Civics commonly wear the passenger-side hydraulic motor mount, causing cabin vibration at idle in Drive.');
+      modelTips.push('**Valve Clearance & Serpentine Belt:** Good preventive check past 130k miles to keep fuel economy sharp.');
+      modelTips.push('**Coolant & Thermostat:** Keep an eye on coolant level and radiator fan operation during hot traffic.');
+    } else if (keyStr.includes('cr-v') || keyStr.includes('crv')) {
+      modelTips.push('**1.5L Turbo Oil Care:** Stick to 0W-20 Full Synthetic every 5,000–7,500 miles (or 12 months max) — short winter trips in New England can cause fuel dilution if stretched too long.');
+      modelTips.push('**CVT Fluid (Honda HCF-2):** Plan a drain-and-fill around 30,000 miles to keep the CVT shifting smoothly long-term.');
+      modelTips.push('**Brake Fluid (3-Year Rule):** Honda recommends DOT 3 brake fluid every 3 years regardless of mileage (due around 2027).');
+      modelTips.push('**Tire Pressure (18" EX):** Keep fronts at 35 PSI and rears at 32 PSI for even wear and best MPG.');
+    } else {
+      modelTips.push(`At **${Number(car.odometer).toLocaleString()} miles**, inspect brake pad thickness, battery health (if >4 years old), and suspension bushings.`);
+      modelTips.push('Log at least 3 consecutive full tank fill-ups to establish an accurate MPG baseline for anomaly detection.');
+    }
+
+    let symptomAdvice = '';
+    if (symptoms) {
+      const s = symptoms.toLowerCase();
+      const hits = [];
+      if (s.includes('squeak') || s.includes('brake') || s.includes('grind')) hits.push('**Brakes:** Squeaking usually indicates wear indicators touching the rotor or dry caliper slide pins. Inspect pad thickness soon.');
+      if (s.includes('vibrat') || s.includes('shake')) hits.push('**Vibration:** If felt at highway speed (60+ mph), check wheel balance/alignment; if felt when braking, check for warped front rotors; if at idle, check motor mounts.');
+      if (s.includes('mpg') || s.includes('gas') || s.includes('fuel')) hits.push('**Fuel Economy Drop:** Check tire pressure, air filter, MAF sensor cleanliness, and dragging brake calipers.');
+      if (s.includes('leak') || s.includes('water') || s.includes('wet')) hits.push('**Leak Check:** Confirm fluid color (clear = AC condensate/rainwater, amber/brown = oil, pink/green/blue = coolant).');
+      if (s.includes('idle') || s.includes('stall') || s.includes('rough')) hits.push('**Rough Idle:** Inspect vacuum hoses, clean throttle bodies/MAF sensor, and scan for pending OBD-II codes.');
+      if (!hits.length) hits.push(`**Reported Note ("${symptoms}"):** Recommend scanning OBD-II pending codes and doing a quick visual inspection under the hood and undercarriage.`);
+      symptomAdvice = hits.map(h => `<li class="text-xs text-slate-200">${h.replace(/\*\*(.*?)\*\*/g, '<strong class="text-white">$1</strong>')}</li>`).join('');
+    }
+
+    container.innerHTML = `
+      <div class="bg-card border border-borderc rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="text-sm font-bold text-white">${car.year} ${car.make} ${car.model} — Forecast</div>
+          <span class="text-xs font-bold px-2.5 py-1 rounded-lg ${health.score >= 85 ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'}">Health ${health.score}%</span>
+        </div>
+
+        ${alerts.length ? `
+          <div class="bg-rose-500/10 border border-rose-500/25 rounded-xl p-3 space-y-1">
+            <div class="text-xs font-bold text-rose-300">Upcoming / Overdue Service</div>
+            ${alerts.map(a => `<div class="text-xs text-slate-200">• <strong>${a.title}</strong> — ${a.st.label}</div>`).join('')}
+          </div>` : `
+          <div class="bg-emerald-500/10 border border-emerald-500/25 rounded-xl p-3 text-xs text-emerald-300">
+            No immediate overdue maintenance items based on your current odometer (${Number(car.odometer).toLocaleString()} mi).
+          </div>`}
+
+        ${avgMpg ? `
+          <div class="bg-bg/70 border border-borderc rounded-xl p-3 text-xs text-slate-300">
+            <strong class="text-white">Fuel Trend:</strong> Overall avg is <strong class="text-emerald-400">${avgMpg} mpg</strong>, and your last 3 fill-ups averaged <strong class="text-violet-300">${recentAvg} mpg</strong>.
+          </div>` : ''}
+
+        ${symptomAdvice ? `
+          <div class="space-y-1.5">
+            <div class="text-xs font-bold text-amber-300">Symptom Check</div>
+            <ul class="space-y-1.5 list-disc pl-4">${symptomAdvice}</ul>
+          </div>` : ''}
+
+        <div class="space-y-1.5">
+          <div class="text-xs font-bold text-violet-300">Model &amp; Mileage Watchlist</div>
+          <ul class="space-y-1.5 list-disc pl-4">
+            ${modelTips.map(t => `<li class="text-xs text-slate-300">${t.replace(/\*\*(.*?)\*\*/g, '<strong class="text-white">$1</strong>')}</li>`).join('')}
+          </ul>
+        </div>
+      </div>
+    `;
+    resetAiBtn();
+  }, 350);
+}
+
+function resetAiBtn() {
+  const btn = document.getElementById('runAiBtn');
+  btn.disabled = false;
+  btn.innerHTML = `<i data-lucide="activity" class="w-4 h-4"></i><span>Analyze Car Health &amp; Predict Issues</span>`;
+  lucide.createIcons();
+}
+
+// BACKUP / RESTORE
+function openBackupModal() {
+  document.getElementById('backupModal').classList.remove('hidden');
+  lucide.createIcons();
+}
+
+function exportBackup() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `m-garage-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast('Backup exported!');
+}
+
+function importBackup(e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const parsed = JSON.parse(ev.target.result);
+      if (parsed && Array.isArray(parsed.cars) && parsed.cars.length > 0) {
+        state = parsed;
+        currentCarId = state.currentCarId || state.cars[0].id;
+        saveState();
+        closeModal('backupModal');
+        renderAll();
+        showToast('Backup restored!');
+      } else {
+        showToast('Invalid backup file.');
+      }
+    } catch (err) {
+      showToast('Could not parse JSON file.');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function resetDemoData() {
+  if (!confirm('Reset M Garage back to the default 3 cars and 350Z logs?')) return;
+  state = JSON.parse(JSON.stringify(DEFAULT_DATA));
+  currentCarId = state.currentCarId;
+  saveState();
+  closeModal('backupModal');
+  renderAll();
+  showToast('Reset to defaults.');
+}
+
+function renderAll() {
+  renderSwitcher();
+  renderDashboard();
+  renderFuelList();
+  renderMaintList();
+  lucide.createIcons();
+}
+
+renderAll();
+</script>
+</body>
+</html>
